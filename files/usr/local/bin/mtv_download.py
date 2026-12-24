@@ -54,12 +54,28 @@ from mtv_msg    import Msg as Msg
 
 # --- Download eines Films   -----------------------------------------------
 
+def build_args(template,**values):
+  """Argumentliste ohne Shell: erst zerlegen, dann Werte einsetzen"""
+  return [token.format(**values) for token in shlex.split(template)]
+
+def build_shell_cmd(template,**values):
+  """Shell-Kommando: jeden Wert mit shlex.quote absichern"""
+  for key in values:
+    # Anführungszeichen aus der Konfiguration entfernen, quote() setzt eigene
+    for q in ("'",'"'):
+      template = template.replace(q+"{"+key+"}"+q,"{"+key+"}")
+  return template.format(**{k: shlex.quote(v) for k,v in values.items()})
+
 def download_film(options,film):
   """Download eines einzelnen Films"""
 
   # Infos zusammensuchen
   _id = film._id
   size,url = film.get_url(options.config["QUALITAET"])
+  if not url.startswith(("http://","https://")):
+    Msg.msg("ERROR","Ungültige URL: %r" % url)
+    options.filmDB.update_downloads(_id,'F')
+    return 1
   rep_tab = str.maketrans(
     options.config.get("REP_TAB_FROM", REP_TAB_FROM),
     options.config.get("REP_TAB_TO", REP_TAB_TO)
@@ -79,12 +95,14 @@ def download_film(options,film):
     isM3U = False
 
   ziel = options.config["ZIEL_DOWNLOADS"].format(ext=ext, **film.asDict())
-  cmd = cmd.format(ziel=ziel,url=url)
+  if isM3U:
+    cmd = build_shell_cmd(cmd,ziel=ziel,url=url)
+  else:
+    args = build_args(cmd,ziel=ziel,url=url)
 
   # Zielverzeichnis erstellen
   ziel_dir = os.path.dirname(ziel)
-  if not os.path.exists(ziel_dir):
-    os.mkdir(ziel_dir)
+  os.makedirs(ziel_dir,exist_ok=True)
 
   # Download ausführen
   options.filmDB.update_downloads(_id,'A')
@@ -93,15 +111,15 @@ def download_film(options,film):
     Msg.msg("DEBUG","Kommando: %s" % cmd)
     p = subprocess.Popen(cmd,shell=True,stdout=DEVNULL, stderr=STDOUT)
   else:
-    Msg.msg("DEBUG","Kommando: %r" % shlex.split(cmd))
-    p = subprocess.Popen(shlex.split(cmd),stdout=DEVNULL, stderr=STDOUT)
+    Msg.msg("DEBUG","Kommando: %r" % args)
+    p = subprocess.Popen(args,stdout=DEVNULL, stderr=STDOUT)
   p.wait()
   rc = p.returncode
   Msg.msg("INFO",
       "Ende  Download (%s) %s (Return-Code: %d)" % (size,film.titel[0:50],rc))
 
   # Download Check mit ffmpeg
-  movie_check = options.config["MOVIE_CHECK"]
+  movie_check = options.config.get("MOVIE_CHECK","false")
 
   if rc==0 and movie_check == "true":
     Msg.msg("INFO", "Start Film Check %s" % (film.titel[0:50]))
@@ -127,9 +145,15 @@ def download_film(options,film):
 
 # --- Download aller Filme   -----------------------------------------------
 
-def download_filme(options,status="'V','F','A'"):
+def download_filme(options,status="'V','F','A'",ids=None):
+  """Vorgemerkte Filme mit passendem Status herunterladen.
+
+  ids beschränkt den Download auf Filme mit diesen IDs.
+  """
   # Filme lesen
   filme = options.filmDB.read_downloads(ui=False,status=status)
+  if ids is not None:
+    filme = [film for film in filme if film._id in ids]
 
   if not filme:
     Msg.msg("INFO","Keine vorgemerkten Filme vorhanden")

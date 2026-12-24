@@ -437,38 +437,34 @@ class FilmDB:
                       FROM filme
                         WHERE _id = ?"""
 
-    # ausgewählte Felder aus Film-DB lesen
-    cursor = self.open()
-    try:
-      Msg.msg("DEBUG","SQL-Query: %s" % SEL_STMT)
-      cursor.execute(SEL_STMT,(id,))
-      row = cursor.fetchone()
-    except sqlite3.OperationalError as e:
-      Msg.msg("DEBUG","SQL-Fehler: %s" % e)
-      row = None
+    # Alles unter einem Lock: Parallele Downloads teilen sich dieses Objekt und
+    # damit self.db. Ohne Lock geht der Eintrag verloren, wenn zwei Filme
+    # gleichzeitig fertig werden.
+    with self.lock:
+      cursor = self.open()
+      try:
+        # ausgewählte Felder aus Film-DB lesen
+        Msg.msg("DEBUG","SQL-Query: %s" % SEL_STMT)
+        cursor.execute(SEL_STMT,(id,))
+        row = cursor.fetchone()
+        if not row:
+          Msg.msg("WARN","Film %s nicht in Film-DB" % id)
+          return
+        for r in row:
+          Msg.msg("INFO","row: %r" % r)
 
-    if not row:
-      self.close()
-      return
-    for r in row:
-      Msg.msg("INFO","row: %r" % r)
-
-    # Tabelle bei Bedarf erstellen
-    Msg.msg("DEBUG","SQL-Create: %s" % CREATE_STMT)
-    cursor.execute(CREATE_STMT)
-    self.commit()
-
-    # ohne Lock, da Insert mit neuem Schlüssel
-    try:
-      with self.lock:
+        # Tabelle bei Bedarf erstellen
+        Msg.msg("DEBUG","SQL-Create: %s" % CREATE_STMT)
+        cursor.execute(CREATE_STMT)
         Msg.msg("DEBUG","SQL-Insert: %s" % INSERT_STMT)
         cursor.execute(
           INSERT_STMT, tuple(row) + (Dateiname,datetime.date.today())
         )
         self.commit()
-    except sqlite3.OperationalError as e:
-      Msg.msg("DEBUG","SQL-Fehler: %s" % e)
-    self.close()
+      except sqlite3.OperationalError as e:
+        Msg.msg("ERROR","Aufnahme %s nicht gesichert: %s" % (Dateiname,e))
+      finally:
+        self.close()
 
   # ------------------------------------------------------------------------
 

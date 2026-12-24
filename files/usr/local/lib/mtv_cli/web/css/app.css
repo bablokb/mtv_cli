@@ -1,0 +1,101 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #222; }
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
+  gap: .5em; height: 3.25rem; padding: 0 1em; background: #191818; }
+.brand { color: #fff; font-size: 1.15rem; text-decoration: none; }
+#menuLink { background: none; border: 0; color: #fff; font-size: 1.6rem;
+  min-width: 44px; min-height: 44px; cursor: pointer; }
+#menu { display: none; background: #262525; }
+#menu.offen { display: block; position: sticky; top: 3.25rem; z-index: 19; }
+#menu a { display: block; padding: .9em 1.2em; color: #ddd; text-decoration: none; }
+#menu a:hover, #menu a:focus { background: #333; }
+#menu a.aktiv { background: #1f8dd6; color: #fff; }
+#main { padding: 1em; max-width: 80em; }
+#main > [id^=content_] { display: none; }
+.aktionen { display: flex; flex-wrap: wrap; gap: .5em; margin: 1em 0; }
+.tabelle { overflow-x: auto; }
+.gefahr { background: #b3261e; color: #fff; }
+dialog { max-width: min(90vw, 26em); border: 1px solid #999; border-radius: .5em; }
+#dialog_text { overflow-wrap: anywhere; white-space: pre-line; }
+#msgarea { position: sticky; top: 3.5rem; z-index: 10; }
+#menu a.unterpunkt { padding-left: 2.4em; }
+/* Statussymbole */
+.status { display: inline-block; width: 1.4em; height: 1.4em; border-radius: 50%;
+  vertical-align: middle; }
+.status svg { display: block; fill: none; stroke: #fff; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; }
+.status-V { background: #1f6fb5; }
+.status-S { background: #7b3fa0; }
+.status-A { background: #b35c00; }
+.status-F { background: #b3261e; }
+.status-K { background: #2e7d32; }
+#status_legende { display: flex; flex-wrap: wrap; gap: .5em 1.2em; font-size: .9em; }
+/* Startseite */
+.kacheln { display: grid; grid-template-columns: repeat(auto-fit,minmax(9em,1fr)); gap: .8em; max-width: 48em; }
+.kachel { padding: .8em 1em; border: 1px solid #ccc; border-radius: .4em; color: #222; text-decoration: none; }
+.kachel:hover, .kachel:focus { border-color: #1f8dd6; background: #f3f9fd; }
+.kachel strong { display: block; margin-bottom: .15em; font-size: 1.6em; }
+/* Suchen */
+.suchfelder { display: grid; grid-template-columns: repeat(auto-fit,minmax(15em,1fr)); gap: .8em 1.2em; }
+.pure-form .suchfelder input { width: 100%; height: 2.6em; }
+#treffer { border-top: 1px solid #ddd; margin-top: 1.5em; scroll-margin-top: 3.5rem; }
+/* Tabellen: lange Namen umbrechen statt die Tabelle zu verbreitern */
+table.dataTable.nowrap td.haupt, table.dataTable.nowrap td.dateiname {
+  white-space: normal; overflow-wrap: anywhere; min-width: 14em; }
+.sortierung { display: none; }
+/* Einstellungen */
+.einstellung { max-width: 44em; margin-bottom: 1.2em; }
+.einstellung label small { color: #666; }
+.pure-form .einstellung input, .pure-form .einstellung select { width: 100%; height: 2.6em; }
+.einstellung .hilfe, .einstellung .fehler { margin: .2em 0; font-size: .9em; }
+.einstellung .eingabe { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .8em; }
+.pure-form .einstellung .eingabe input, .pure-form .einstellung .eingabe select {
+  flex: 1 1 16em; width: auto; margin: .25em 0; }
+.einstellung .gespeichert { color: #8a4b00; overflow-wrap: anywhere; }
+.einstellung .gespeichert:empty { display: none; }
+.pure-form .einstellung.geaendert input, .pure-form .einstellung.geaendert select { border-color: #b35c00; }
+.einstellung details { font-size: .9em; }
+.einstellung summary { padding: .3em 0; color: #1a6fa8; cursor: pointer; }
+.einstellung details p { margin: .3em 0; overflow-wrap: anywhere; }
+.einstellung .hilfe { color: #555; }
+.einstellung .fehler { color: #b3261e; }
+.pure-form .einstellung [aria-invalid] { border-color: #b3261e; }
+/* Schmale Bildschirme: jede Tabellenzeile wird zu einer Karte */
+@media (max-width: 47.99em) {
+  .tabelle { overflow-x: visible; }
+  .tabelle table.dataTable, .tabelle table.dataTable tbody { display: block; }
+  .tabelle table.dataTable thead { display: none; }
+  .tabelle table.dataTable tbody tr { display: flex; flex-wrap: wrap; align-items: center;
+    gap: .2em 1em; padding: .8em .6em; border-bottom: 1px solid #ccc; }
+  .tabelle table.dataTable.nowrap tbody td { display: block; width: auto; min-width: 0; padding: 0;
+    border: 0; background: none !important; box-shadow: none; text-align: left; font-size: .9em;
+    white-space: normal; overflow-wrap: anywhere; }
+  .tabelle table.dataTable tbody td::before { content: attr(data-titel) ": "; opacity: .75; }
+  .tabelle table.dataTable tbody td.haupt { order: -1; flex: 1 1 calc(100% - 4em);
+    font-size: 1rem; font-weight: bold; }
+  .tabelle table.dataTable tbody td.symbol { order: -2; }
+  .tabelle table.dataTable tbody td.dateiname { flex: 1 1 100%; }
+  .tabelle table.dataTable tbody td.haupt::before, .tabelle table.dataTable tbody td.symbol::before,
+  .tabelle table.dataTable tbody td.dataTables_empty::before { content: none; }
+  .sortierung { display: block; margin: .8em 0; }
+  .sortierung select, .dataTables_filter input, .dataTables_length select { min-height: 44px; font-size: 16px; }
+  /* Knöpfe bleiben beim Blättern erreichbar */
+  .aktionen.fest { position: sticky; top: 3.25rem; z-index: 5; flex-wrap: nowrap;
+    margin: 0 -1em; padding: .6em 1em; background: #fff; }
+  .aktionen.fest .pure-button { flex: 1; min-height: 44px; padding: .4em .5em; white-space: normal; }
+  #msgarea { position: fixed; top: auto; bottom: 1em; left: 1em; right: 1em; }
+}
+/* Smartphone */
+@media (max-width: 35.99em) {
+  .aktionen .pure-button { width: 100%; min-height: 44px; }
+  .pure-form-aligned .pure-control-group label { display: block; width: auto; text-align: left; }
+  .pure-form input { width: 100%; font-size: 16px; }
+  .pure-form-aligned .pure-controls { margin: 1em 0 0; }
+  .pure-controls button { width: 100%; min-height: 44px; }
+}
+/* ab Desktop/Tablet quer: Seitenmenü immer sichtbar */
+@media (min-width: 64em) {
+  #menuLink { display: none; }
+  #menu, #menu.offen { display: block; position: fixed; top: 3.25rem; bottom: 0; width: 12em; }
+  #main { margin-left: 12em; padding: 1em 2em; }
+}

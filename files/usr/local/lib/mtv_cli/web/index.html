@@ -24,50 +24,44 @@
     <!-- layout and styling thanks to purecss.io -->
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/pure-min.css">
-    <link rel="stylesheet" href="css/layouts/side-menu.css">
-    <link rel="stylesheet" type="text/css" href="css/datatables.min.css"/>
+        <link rel="stylesheet" type="text/css" href="css/datatables.min.css"/>
     <link rel="stylesheet" type="text/css" href="css/jquery.qtip.min.css"/>
+    <link rel="stylesheet" href="css/app.css">
 
      <!-- jquery and special functions -->
      <script src="js/jquery-min.js"></script>
      <script src="js/utils.js"></script>
      <script type="text/javascript" src="js/datatables.min.js"></script>
      <script type="text/javascript" src="js/jquery.qtip.min.js"></script>
+     <script src="js/tabellen.js"></script>
 
-     <script  type="text/javascript">
-       $(document).ready(function() {
-          showStatus();
-       });
-     </script>
   </head>
 
-  <body style="margin:0">
-    <div id="layout">
-      <!-- Menu toggle -->
-      <a href="#menu" id="menuLink" class="menu-link">
-        <span></span>
-      </a>
-
-      %include('menu.tpl')
-    </div>
-
-    <div id="main">
-        <div class="header">
-            <h1>MediathekView Web</h1>
-        </div>
-
-        <!--Message area (content via handler) -->
-        <p><span id="msgarea"></span></p>
-
-        %include('content_status.tpl')
-        %include('content_suche.tpl')
-        %include('content_filme.tpl')
-        %include('content_liste.tpl')
-        %include('content_dateien.tpl')
-
-    </div>          <!-- id=main        -->
-	    
+  <body>
+    <header class="topbar">
+      <button id="menuLink" aria-label="Menü" aria-controls="menu" aria-expanded="false">&#9776;</button>
+      <a href="#start" class="brand">MediathekView Web</a>
+    </header>
+    %include('menu.tpl')
+    <main id="main">
+      <div id="msgarea" role="status"></div>
+      %include('content_status.tpl')
+      %include('content_suche.tpl')
+      %include('content_liste.tpl')
+      %include('content_dateien.tpl')
+      %include('content_system.tpl')
+      %include('content_einstellungen.tpl')
+    </main>
+    <dialog id="dialog">
+      <p id="dialog_text"></p>
+      <button id="dialog_nein" class="pure-button" autofocus>Abbrechen</button>
+      <button id="dialog_ja" class="pure-button gefahr">Ausführen</button>
+    </dialog>
+    <script src="js/suche.js"></script>
+    <script src="js/downloads.js"></script>
+    <script src="js/dateien.js"></script>
+    <script src="js/einstellungen.js"></script>
+    <script src="js/start.js"></script>
     <script src="js/ui.js"></script>
-
-</body>
+  </body>
 </html>

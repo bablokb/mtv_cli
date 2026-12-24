@@ -1,35 +1,61 @@
-(function (window, document) {
+// ---------------------------------------------------------------------------
+// Mediathekview auf der Kommandozeile (Webinterface)
+//
+// Navigation zwischen den Seiten
+//
+// Author: Bernhard Bablok
+// License: GPL3
+//
+// Website: https://github.com/bablokb/mtv_cli
+//
+// ---------------------------------------------------------------------------
 
-    var layout   = document.getElementById('layout'),
-        menu     = document.getElementById('menu'),
-        menuLink = document.getElementById('menuLink');
+/**
+  Alle Seiten nach ihrer Adresse (#name)
+    abschnitt: ID des Abschnitts ohne "content_"
+    laden:     Funktion, die beim Öffnen die Daten holt
+*/
 
-    function toggleClass(element, className) {
-        var classes = element.className.split(/\s+/),
-            length = classes.length,
-            i = 0;
+var SEITEN = {
+  start:         {abschnitt: "status",        laden: Start.zeige},
+  suche:         {abschnitt: "suche"},
+  downloads:     {abschnitt: "liste",         laden: Downloads.zeige},
+  dateien:       {abschnitt: "dateien",       laden: Dateien.zeige},
+  system:        {abschnitt: "system",        laden: showSystem},
+  einstellungen: {abschnitt: "einstellungen", laden: Einstellungen.zeige}
+};
 
-        for(; i < length; i++) {
-          if (classes[i] === className) {
-            classes.splice(i, 1);
-            break;
-          }
-        }
-        // The className is not found
-        if (length === classes.length) {
-            classes.push(className);
-        }
+/**
+  Seite aus der Adresse anzeigen
+*/
 
-        element.className = classes.join(' ');
-    }
+zeige=function() {
+  var name  = location.hash.slice(1);
+  if (!SEITEN.hasOwnProperty(name)) { name = "start"; }
+  var seite = SEITEN[name];
 
-    menuLink.onclick = function (e) {
-        var active = 'active';
+  $("#main > [id^=content_]").hide();
+  $("#content_"+seite.abschnitt).show();
+  $("#menu a").removeClass("aktiv")
+    .filter('[href="#'+name+'"]').addClass("aktiv");
+  menue(false);
 
-        e.preventDefault();
-        toggleClass(layout, active);
-        toggleClass(menu, active);
-        toggleClass(menuLink, active);
-    };
+  // Spaltenbreiten lassen sich nur bei sichtbaren Tabellen berechnen
+  $.fn.dataTable.tables({visible: true, api: true}).columns.adjust();
+  if (seite.laden) { seite.laden(); }
+};
 
-}(this, this.document));
+/**
+  Menü auf schmalen Bildschirmen öffnen oder schließen
+*/
+
+menue=function(offen) {
+  $("#menu").toggleClass("offen",offen);
+  $("#menuLink").attr("aria-expanded",offen);
+};
+
+$("#menuLink").on("click",function() { menue(!$("#menu").hasClass("offen")); });
+$("#menu a").on("click",function() { menue(false); });
+$("#dialog_nein").on("click",function() { $("#dialog")[0].close(); });
+$(window).on("hashchange",zeige);
+$(zeige);

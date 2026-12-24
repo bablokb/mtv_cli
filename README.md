@@ -286,6 +286,39 @@ Der Abschnitt `[WEB]` steuert die Webserver:
             Webserver hinter einem anderen lokal laufenden Server arbeiten,
             ist hier `127.0.0.1` der richtige Wert.
 
+### Seiten im Webinterface
+
+  - **Start**: Downloads je Status, Anzahl und Größe der Dateien, freier
+    Speicher und Stand der Filmliste
+  - **Suchen**: Suchfelder und darunter die Treffer zum Vormerken
+  - **Downloads**: Vormerkliste. Ohne Auswahl gelten die Knöpfe für alle
+    Einträge.
+  - **Dateien**: geladene Filme mit Größe. Herunterladen und Löschen gelten
+    nur für ausgewählte Dateien.
+  - **System**: Angaben zum Rechner, Neustart, Herunterfahren, Einstellungen
+
+Die Felder und Erläuterungen der Einstellungsseite stehen in `mtv_config.py`
+(`GRUPPEN`), die gemeinsame Tabellenlogik in `web/js/tabellen.js`.
+
+### Einstellungen im Webinterface
+
+Unter "System", "Einstellungen" lassen sich diese Werte im Browser ändern.
+Kommentare in der Datei bleiben erhalten, der vorherige Stand liegt danach in
+`~/.mediathek3/mtv_cli.conf.bak` des Dienstbenutzers.
+
+  - Der Dienstbenutzer muss die Datei ändern dürfen. Das Installationsskript
+    macht ihn dafür zum Besitzer von `/etc/mtv_cli.conf`.
+  - `PORT` und `HOST` wirken erst nach einem Neustart des Dienstes, alle
+    anderen Werte sofort.
+  - `CMD_DOWNLOADS` und `CMD_DOWNLOADS_M3U` werden nur angezeigt. Das
+    Webinterface hat kein Passwort, sonst könnte jeder im Netz beliebige
+    Befehle auf dem Rechner ausführen lassen.
+  - `MSG_LEVEL: DEBUG` ändert nur die Meldungen. Den Debug-Modus des
+    Webservers, der nur lokal erreichbar ist, startet `mtv_web.py -l DEBUG`.
+
+`NUM_DOWNLOADS` gilt je Downloadvorgang. Werden im Webinterface nacheinander
+mehrere Downloads gestartet, laufen entsprechend mehr Filme gleichzeitig.
+
 
 Anwendungsfälle
 ---------------
