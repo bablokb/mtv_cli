@@ -13,7 +13,7 @@
 # --- System-Imports   -----------------------------------------------------
 
 from argparse import ArgumentParser
-import sys, os, re, lzma, random, fcntl
+import sys, os, re, lzma, random, fcntl, codecs, time
 import urllib.request as request
 import ssl
 import configparser
@@ -35,6 +35,7 @@ from mtv_const    import (
 )
 from mtv_download import download_filme
 from mtv_filmdb   import FilmDB as FilmDB
+from mtv_listenstand import Listenstand, Zaehler
 from mtv_msg      import Msg as Msg
 
 # --- Hilfsklasse für Optionen   --------------------------------------------
@@ -56,8 +57,8 @@ def get_lzma_fp(url_fp):
 
 # --- Split der Datei   -----------------------------------------------------
 
-def split_content(fpin,filmDB):
-  """Inhalt aufteilen"""
+def split_content(fpin,filmDB,stand):
+  """Inhalt aufteilen und den Fortschritt melden"""
 
   have_header=False
   last_rec = ""
@@ -81,7 +82,7 @@ def split_content(fpin,filmDB):
       if len(last_rec):
         total = total + 1
         filmDB.insert_film(last_rec[0:-1])
-        break
+      break
 
     # Sätze aufspalten
     records = regex.split(last_rec+str(buffer))
@@ -98,8 +99,18 @@ def split_content(fpin,filmDB):
       total = total + 1
       filmDB.insert_film(record)
 
+    if stand.ist_faellig():
+      # Zwischenspeichern, damit andere in der Datenbank schreiben können.
+      # Wer auf die Sperre wartet, versucht es alle 0,1 Sekunden.
+      filmDB.commit()
+      stand.melde("laden",filmDB.get_count())
+      time.sleep(0.15)
+
   # Datensätze speichern und Datenbank schließen
+  if not filmDB.get_count():
+    raise ValueError("Die Filmliste enthält keine Filme")
   filmDB.commit()
+  stand.melde("eintragen",filmDB.get_count())
   filmDB.save_filmtable()
 
   Msg.msg("INFO","\n",False)
@@ -122,15 +133,24 @@ def do_update(options):
     src = options.upd_src
 
   Msg.msg("INFO","Erzeuge %s aus %s" % (options.dbfile,src))
-  fpin = None
+  fpin  = None
+  stand = Listenstand(options)
   try:
+    stand.melde("laden")
     if src.startswith("http"):
-      fpin = get_lzma_fp(get_url_fp(src))
+      url_fp       = get_url_fp(src)
+      groesse      = url_fp.headers.get("Content-Length")
+      stand.quelle = Zaehler(url_fp,int(groesse) if groesse else None)
+      fpin = get_lzma_fp(stand.quelle)
     else:
-      fpin = open(src,"r",encoding='utf-8')
-    split_content(fpin,options.filmDB)
+      stand.quelle = Zaehler(open(src,"rb"),os.path.getsize(src))
+      fpin = codecs.getreader("utf-8")(stand.quelle)
+    split_content(fpin,options.filmDB,stand)
+    stand.melde("fertig",options.filmDB.get_count())
   except Exception as e:
     Msg.msg("ERROR","Update der Filmliste gescheitert. Fehler: %s" % e)
+    options.filmDB.verwirf_filmtable()
+    stand.melde("fehler",fehler=str(e))
   finally:
     if fpin is not None:
       fpin.close()
@@ -184,8 +204,11 @@ def filme_suchen(options):
   if not options.suche:
     options.suche = get_suche()
 
-  statement = options.filmDB.get_query(options.suche)
-  return options.filmDB.execute_query(statement)
+  try:
+    return options.filmDB.execute_query(*options.filmDB.get_query(options.suche))
+  except ValueError as e:
+    Msg.msg("ERROR",str(e))      # zum Beispiel ein ungültiges Datum
+    sys.exit(3)
 
 # --- Filme zur Auswahl anzeigen   ------------------------------------------
 
@@ -250,6 +273,9 @@ def do_download(options):
   if options.doNow:
     # Aufruf aus do_now
     download_filme(options,status="'S'")
+  elif options.config["ZEITFENSTER"] == "true":
+    # Sonst würde der Cronjob außerhalb des Zeitfensters laden
+    Msg.msg("INFO","Zeitfenster aktiv: Den Download übernimmt der Webdienst")
   else:
     download_filme(options)
 
@@ -397,6 +423,15 @@ def get_config(parser):
     "CMD_DOWNLOADS_M3U": parser.get('CONFIG',"CMD_DOWNLOADS_M3U"),
     "QUALITAET":         parser.get('CONFIG',"QUALITAET"),
     "MOVIE_CHECK":       parser.get('CONFIG',"MOVIE_CHECK"),
+    # Ältere Konfigurationsdateien kennen das Zeitfenster noch nicht
+    "ZEITFENSTER":        parser.get('CONFIG',"ZEITFENSTER",fallback="false"),
+    "ZEITFENSTER_BEGINN": parser.get('CONFIG',"ZEITFENSTER_BEGINN",
+                                     fallback="23:00"),
+    "ZEITFENSTER_ENDE":   parser.get('CONFIG',"ZEITFENSTER_ENDE",
+                                     fallback="06:00"),
+    "ZEITFENSTER_UEBERSCHREITUNG":
+      parser.getint('CONFIG',"ZEITFENSTER_UEBERSCHREITUNG",fallback=30),
+    "SPEICHER_WARNUNG": parser.getint('CONFIG',"SPEICHER_WARNUNG",fallback=5),
     }
 
 # --- Hauptprogramm   -------------------------------------------------------

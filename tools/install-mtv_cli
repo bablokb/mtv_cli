@@ -94,4 +94,7 @@ fi
 sed -i -e "/User=/s/=.*/=$MTV_CLI_USER/" /etc/systemd/system/mtv_web.service
 systemctl enable mtv_web.service
 
+# Der Webdienst muss die Konfiguration für die Seite "Einstellungen" ändern
+chown "$MTV_CLI_USER" /etc/mtv_cli.conf
+
 echo -e "\nWebinterface mit 'sudo systemctl start mtv_web.service' starten!"

@@ -12,56 +12,26 @@
 # --------------------------------------------------------------------------
 -->
 
-<script  type="text/javascript">
-  $(document).ready(function() {
-      $("#vormerk_liste").DataTable( {
-        select: {style: 'multi'},
-        language: {
-          "sEmptyTable":      "Keine Daten in der Tabelle vorhanden",
-          "sInfo":            "_START_ bis _END_ von _TOTAL_ Einträgen",
-          "sInfoEmpty":       "0 bis 0 von 0 Einträgen",
-          "sInfoFiltered":    "(gefiltert von _MAX_ Einträgen)",
-          "sInfoPostFix":     "",
-          "sInfoThousands":   ".",
-          "sLengthMenu":      "_MENU_ Einträge anzeigen",
-          "sLoadingRecords":  "Wird geladen...",
-          "sProcessing":      "Bitte warten...",
-          "sSearch":          "Suchen",
-          "sZeroRecords":     "Keine Einträge vorhanden.",
-          "oPaginate": {
-              "sFirst":       "Erste",
-              "sPrevious":    "Zurück",
-              "sNext":        "Nächste",
-              "sLast":        "Letzte"
-          },
-          "oAria": {
-              "sSortAscending":  ": aktivieren, um Spalte aufsteigend zu sortieren",
-              "sSortDescending": ": aktivieren, um Spalte absteigend zu sortieren"
-          }
-        },
-        columns: [
-            { data: "STATUS", title: "Status" },
-            { data: "DATUMSTATUS", title: "S-Datum" },
-            { data: "SENDER", title: "Sender" },
-            { data: "THEMA", title: "Thema" },
-            { data: "DATUM", title: "Datum" },
-            { data: "DAUER", title: "Dauer" },
-            { data: "TITEL", title: "Titel" }
-        ]
-      });
-  });
-</script>
-
-
 <div id="content_liste" class="content">
 
-  <h2>Vormerkliste</h2>
-  <div  style="margin-bottom: 50px;" class="pure-button-group" role="group" aria-label="Optionen">
-    <button onClick="deleteSelected()" class="pure-button  pure-button-primary
-                   pure-button-active">Einträge löschen</button>
-    <button onClick="showPart('#content_status')" class="pure-button">Zurück</button>
+  <h2>Downloads</h2>
+  <p class="hinweis warnung speicherwarnung" role="status" hidden></p>
+  <p id="zeitfenster" hidden></p>
+  <section id="laufende" class="gesamtfortschritt kasten" hidden>
+    <h3>Laufende Downloads</h3>
+    <progress class="gesamt_balken" max="1" aria-label="Gesamtfortschritt"></progress>
+    <p class="gesamt_text"></p>
+    <ul id="laufende_filme"></ul>
+    <button id="alle_abbrechen" class="pure-button">Alle abbrechen</button>
+  </section>
+  <h3>Vormerkliste</h3>
+  <div class="aktionen fest" role="group" aria-label="Optionen">
+    <button id="downloads_starten" class="pure-button pure-button-primary">Alle Downloads starten</button>
+    <button id="downloads_loeschen" class="pure-button gefahr">Alle Einträge löschen</button>
   </div>
 
-  <table id="vormerk_liste" class="display compact nowrap"
-         width="100%" cellspacing="0"></table>
+  <nav id="status_filter" aria-label="Nach Status filtern"></nav>
+
+  <div class="tabelle"><table id="vormerk_liste" class="display compact nowrap"
+         width="100%" cellspacing="0"></table></div>
 </div>

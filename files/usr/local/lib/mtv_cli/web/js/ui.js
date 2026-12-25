@@ -1,35 +1,82 @@
-(function (window, document) {
+// ---------------------------------------------------------------------------
+// Mediathekview auf der Kommandozeile (Webinterface)
+//
+// Navigation zwischen den Seiten
+//
+// Author: Bernhard Bablok
+// License: GPL3
+//
+// Website: https://github.com/bablokb/mtv_cli
+//
+// ---------------------------------------------------------------------------
 
-    var layout   = document.getElementById('layout'),
-        menu     = document.getElementById('menu'),
-        menuLink = document.getElementById('menuLink');
+/**
+  Alle Seiten nach ihrer Adresse (#name)
+    abschnitt: ID des Abschnitts ohne "content_"
+    laden:     Funktion, die die Daten holt
+    zeigen:    Funktion für das Öffnen, falls sie von laden abweicht. Sie
+               bekommt den Teil der Adresse nach dem Schrägstrich.
+    live:      true, wenn sich die Seite bei Änderungen selbst aktualisiert
+*/
 
-    function toggleClass(element, className) {
-        var classes = element.className.split(/\s+/),
-            length = classes.length,
-            i = 0;
+var SEITEN = {
+  start:         {abschnitt: "status",        laden: Start.zeige, live: true},
+  suche:         {abschnitt: "suche"},
+  downloads:     {abschnitt: "liste",         laden: Downloads.laden,
+                  zeigen: Downloads.zeige, live: true},
+  dateien:       {abschnitt: "dateien",       laden: Dateien.zeige, live: true},
+  system:        {abschnitt: "system",        laden: showSystem},
+  einstellungen: {abschnitt: "einstellungen", laden: Einstellungen.zeige}
+};
 
-        for(; i < length; i++) {
-          if (classes[i] === className) {
-            classes.splice(i, 1);
-            break;
-          }
-        }
-        // The className is not found
-        if (length === classes.length) {
-            classes.push(className);
-        }
+/**
+  Name der Seite aus der Adresse, zum Beispiel "downloads" bei #downloads/offen
+*/
 
-        element.className = classes.join(' ');
-    }
+aktuellerName=function() {
+  var name = location.hash.slice(1).split("/")[0];
+  return SEITEN.hasOwnProperty(name) ? name : "start";
+};
 
-    menuLink.onclick = function (e) {
-        var active = 'active';
+aktuelleSeite=function() {
+  return SEITEN[aktuellerName()];
+};
 
-        e.preventDefault();
-        toggleClass(layout, active);
-        toggleClass(menu, active);
-        toggleClass(menuLink, active);
-    };
+/**
+  Seite aus der Adresse anzeigen
+*/
 
-}(this, this.document));
+zeige=function() {
+  var name  = aktuellerName();
+  var seite = SEITEN[name];
+
+  $("#main > [id^=content_]").hide();
+  $("#content_"+seite.abschnitt).show();
+  $("#menu a").removeClass("aktiv")
+    .filter('[href="#'+name+'"]').addClass("aktiv");
+  menue(false);
+
+  // Spaltenbreiten lassen sich nur bei sichtbaren Tabellen berechnen
+  $.fn.dataTable.tables({visible: true, api: true}).columns.adjust();
+  if (seite.zeigen) {
+    seite.zeigen(location.hash.split("/")[1]||"");
+  } else if (seite.laden) {
+    seite.laden();
+  }
+  Aktualisierung.frage();
+};
+
+/**
+  Menü auf schmalen Bildschirmen öffnen oder schließen
+*/
+
+menue=function(offen) {
+  $("#menu").toggleClass("offen",offen);
+  $("#menuLink").attr("aria-expanded",offen);
+};
+
+$("#menuLink").on("click",function() { menue(!$("#menu").hasClass("offen")); });
+$("#menu a").on("click",function() { menue(false); });
+$("#dialog_nein").on("click",function() { $("#dialog")[0].close(); });
+$(window).on("hashchange",zeige);
+$(zeige);

@@ -17,6 +17,7 @@ from multiprocessing import Lock
 
 from mtv_filminfo import FilmInfo
 from mtv_msg      import Msg as Msg
+from mtv_suche    import Suchbedingung
 
 # --- FilmDB: Datenbank aller Filme   --------------------------------------
 
@@ -30,7 +31,9 @@ class FilmDB:
     self.config = options.config
     self.dbfile = options.dbfile
     self.last_liste = None
+    self.db   = None             # offene Verbindung
     self.lock = Lock()
+    self.timeout = 5             # Sekunden, die open() auf eine Sperre wartet
     self.total = 0
     self.error = 0
     self.date_cutoff=(datetime.date.today() -
@@ -40,7 +43,7 @@ class FilmDB:
 
   def open(self):
     """Datenbank öffnen und Cursor zurückgeben"""
-    self.db = sqlite3.connect(self.dbfile,
+    self.db = sqlite3.connect(self.dbfile,timeout=self.timeout,
                               detect_types=sqlite3.PARSE_DECLTYPES)
     self.db.row_factory = sqlite3.Row
     self.cursor = self.db.cursor()
@@ -55,13 +58,17 @@ class FilmDB:
   # ------------------------------------------------------------------------
 
   def create_filmtable(self):
-    """Tabelle Filme löschen und neu erzeugen"""
-    self.db = sqlite3.connect(self.dbfile,
+    """Leere Tabelle filme_neu für die neue Filmliste erzeugen.
+
+    Die bisherige Liste bleibt bis save_filmtable() benutzbar, auch wenn die
+    Aktualisierung scheitert.
+    """
+    self.db = sqlite3.connect(self.dbfile,timeout=60,
                               detect_types=sqlite3.PARSE_DECLTYPES)
     self.cursor = self.db.cursor()
 
-    self.cursor.execute("DROP TABLE IF EXISTS filme")
-    self.cursor.execute("""CREATE TABLE filme
+    self.cursor.execute("DROP TABLE IF EXISTS filme_neu")
+    self.cursor.execute("""CREATE TABLE filme_neu
       (Sender text,
       Thema text,
       Titel text,
@@ -130,7 +137,7 @@ class FilmDB:
 
   def insert_film(self,record):
     """Satz zur Datenbank hinzufügen"""
-    INSERT_STMT = 'INSERT INTO filme VALUES (' + 20 * '?,' + '?)'
+    INSERT_STMT = 'INSERT INTO filme_neu VALUES (' + 20 * '?,' + '?)'
 
     film_info = self.rec2FilmInfo(record)
     if film_info:
@@ -162,98 +169,47 @@ class FilmDB:
   # ------------------------------------------------------------------------
 
   def save_filmtable(self):
-    """Filme speichern und Index erstellen"""
+    """Bisherige Filmliste durch die neue ersetzen und Index erstellen"""
     self.db.commit()
-    self.cursor.execute("CREATE index id_index ON filme(_id)")
+    self.cursor.execute("BEGIN IMMEDIATE")
+    self.cursor.execute("DROP TABLE IF EXISTS filme")
+    self.cursor.execute("ALTER TABLE filme_neu RENAME TO filme")
     self.cursor.execute("CREATE index sender_index ON filme(sender)")
     self.cursor.execute("CREATE index thema_index ON filme(thema)")
+    self.db.commit()
     self.db.close()
     self.save_status('_akt')
     self.save_status('_anzahl',str(self.total))
 
   # ------------------------------------------------------------------------
 
-  def iso_date(self,datum):
-    """Deutsches Datum in ISO-Datum umwandeln"""
-    parts=datum.split(".")
-    return ("20" if len(parts[2]) == 2 else "") + \
-           parts[2] + "-" + parts[1] + "-" + parts[0]
+  def verwirf_filmtable(self):
+    """Unvollständige neue Filmliste entfernen, die bisherige bleibt"""
+    if self.db:
+      self.db.rollback()
+      self.cursor.execute("DROP TABLE IF EXISTS filme_neu")
+      self.db.close()
 
   # ------------------------------------------------------------------------
 
   def get_query(self,suche):
-    """Aus Suchbegriff eine SQL-Query erzeugen"""
-    #Basisausdruck
-    select_clause = "select * from Filme where "
-
-    if not len(suche):
-      return select_clause[0:-7]                 # remove " where "
-    elif suche[0].lower().startswith("select"):
+    """Aus Suchbegriffen eine SQL-Query erzeugen: (Statement, Werte)"""
+    if suche and suche[0].lower().startswith("select "):
       # Suchausdruck ist fertige Query
-      return ' '.join(suche)
-
-    where_clause = ""
-    op = ""
-    for token in suche:
-      if token in ["(","und","oder","and","or",")"]:
-        if op:
-          where_clause = where_clause + op
-        op = " %s " % token
-        continue
-      if ':' in token:
-        # Suche per Schlüsselwort
-        key,value = token.split(":")
-        if where_clause:
-          where_clause = where_clause +  (op if op else " and ")
-        if key.upper() == "DATUM":
-          # Sonderbehandlung Datum:
-          if (">" in value) or ("<" in value) or ("=" in value):
-            # datum:=xxx, datum:>xxx, datum:>=xxx usw.
-            if value[1] in ["<",">","="]:
-              date_op = value[0:2]
-              value = value[2:]
-            else:
-              date_op = value[0]
-              value = value[1:]
-            where_clause = where_clause + "(%s %s '%s')" % \
-                           (key,date_op,self.iso_date(value))
-          elif "-" in value:
-            # datum:start-end
-            limits = value.split("-")
-            where_clause = where_clause + (
-              "(%s >= '%s' and %s <= '%s')" % (key,self.iso_date(limits[0])
-                                           ,key,self.iso_date(limits[1])))
-          else:
-            # datum:xxx (identisch zu datum:=xxx)
-            where_clause = where_clause + "(%s='%s')" % (key,self.iso_date(value))
-        else:
-          where_clause = where_clause + "(%s like '%%%s%%')" % (key,value)
-      else:
-        # Volltextsuche
-        if where_clause:
-          where_clause = where_clause + (op if op else " or ")
-        where_clause = where_clause + (
-          """(Sender       like '%%%s%%' or
-          Thema        like '%%%s%%' or
-          Titel        like '%%%s%%' or
-          Beschreibung like '%%%s%%')""" % (token,token,token,token))
-      op = ""
-
-    # falls noch ein Operator übrig ist:
-    if op:
-      where_clause = where_clause + op
-    Msg.msg("DEBUG","SQL-Where: %s" % where_clause)
-    return select_clause + where_clause
+      return ' '.join(suche),[]
+    bedingung = Suchbedingung.aus_begriffen(suche)
+    Msg.msg("DEBUG","SQL-Where: %s %r" % (bedingung.sql(),bedingung.werte))
+    return "select * from Filme" + bedingung.sql(),bedingung.werte
 
   # ------------------------------------------------------------------------
 
-  def execute_query(self,statement):
+  def execute_query(self,statement,werte=()):
     """Suche ausführen"""
     cursor = self.open()
-    cursor.execute(statement)
-    result = cursor.fetchall()
-    self.close()
-    return result
+    try:
+      return cursor.execute(statement,werte).fetchall()
+    finally:
+      self.close()
 
   # ------------------------------------------------------------------------
 
@@ -334,7 +290,7 @@ class FilmDB:
 
   # ------------------------------------------------------------------------
 
-  def read_downloads(self,ui=True,status="'V','S','A','F','K'"):
+  def read_downloads(self,ui=True,status="'V','S','A','F','K','P','X'"):
     """Downloads auslesen. Falls ui=True, Subset für Anzeige.
        Bedeutung der Status-Codes:
        V - Vorgemerkt
@@ -342,6 +298,8 @@ class FilmDB:
        A - Aktiv
        F - Fehler
        K - Komplett
+       P - Pausiert (wird automatisch fortgesetzt)
+       X - Abgebrochen (nur auf Wunsch fortgesetzt)
     """
 
     # SQL-Teile
@@ -353,7 +311,8 @@ class FilmDB:
                            f.thema       as thema,
                            f.titel       as titel,
                            f.dauer       as dauer,
-                           f.datum       as datum
+                           f.datum       as datum,
+                           f.groesse     as groesse
                       FROM filme as f, downloads as d
                         WHERE f._id = d._id AND d.status in (%s)
                         ORDER BY DatumStatus DESC""" % status
@@ -375,6 +334,25 @@ class FilmDB:
       return rows
     else:
       return [FilmInfo(*row) for row in rows]
+
+  # ------------------------------------------------------------------------
+
+  def lese_stand(self):
+    """Kennung, die sich bei jeder Änderung der Downloads oder Dateien ändert"""
+    cursor = self.open()
+    teile  = []
+    try:
+      for stmt in ("SELECT count(*),max(rowid) FROM recordings",
+                   "SELECT status,count(*),max(DatumStatus) FROM downloads "
+                   "GROUP BY status ORDER BY status",
+                   "SELECT Zeit FROM status WHERE key='_akt'"):
+        try:
+          teile += [str(wert) for row in cursor.execute(stmt) for wert in row]
+        except sqlite3.OperationalError:
+          teile.append("-")      # Tabelle gibt es noch nicht
+    finally:
+      self.close()
+    return "/".join(teile)
 
   # ------------------------------------------------------------------------
 
@@ -404,12 +382,12 @@ class FilmDB:
   def read_status(self,keys):
     """Status aus Status-Tabelle auslesen"""
 
-    SEL_STMT = "SELECT * FROM status WHERE key in %s" % str(tuple(keys))
+    SEL_STMT = "SELECT * FROM status WHERE key in (%s)" % ",".join("?"*len(keys))
     rows = None
     try:
       with self.lock:
         cursor = self.open()
-        cursor.execute(SEL_STMT)
+        cursor.execute(SEL_STMT,list(keys))
         rows = cursor.fetchall()
         self.close()
     except sqlite3.OperationalError as e:
@@ -437,38 +415,34 @@ class FilmDB:
                       FROM filme
                         WHERE _id = ?"""
 
-    # ausgewählte Felder aus Film-DB lesen
-    cursor = self.open()
-    try:
-      Msg.msg("DEBUG","SQL-Query: %s" % SEL_STMT)
-      cursor.execute(SEL_STMT,(id,))
-      row = cursor.fetchone()
-    except sqlite3.OperationalError as e:
-      Msg.msg("DEBUG","SQL-Fehler: %s" % e)
-      row = None
+    # Alles unter einem Lock: Parallele Downloads teilen sich dieses Objekt und
+    # damit self.db. Ohne Lock geht der Eintrag verloren, wenn zwei Filme
+    # gleichzeitig fertig werden.
+    with self.lock:
+      cursor = self.open()
+      try:
+        # ausgewählte Felder aus Film-DB lesen
+        Msg.msg("DEBUG","SQL-Query: %s" % SEL_STMT)
+        cursor.execute(SEL_STMT,(id,))
+        row = cursor.fetchone()
+        if not row:
+          Msg.msg("WARN","Film %s nicht in Film-DB" % id)
+          return
+        for r in row:
+          Msg.msg("INFO","row: %r" % r)
 
-    if not row:
-      self.close()
-      return
-    for r in row:
-      Msg.msg("INFO","row: %r" % r)
-
-    # Tabelle bei Bedarf erstellen
-    Msg.msg("DEBUG","SQL-Create: %s" % CREATE_STMT)
-    cursor.execute(CREATE_STMT)
-    self.commit()
-
-    # ohne Lock, da Insert mit neuem Schlüssel
-    try:
-      with self.lock:
+        # Tabelle bei Bedarf erstellen
+        Msg.msg("DEBUG","SQL-Create: %s" % CREATE_STMT)
+        cursor.execute(CREATE_STMT)
         Msg.msg("DEBUG","SQL-Insert: %s" % INSERT_STMT)
         cursor.execute(
           INSERT_STMT, tuple(row) + (Dateiname,datetime.date.today())
         )
         self.commit()
-    except sqlite3.OperationalError as e:
-      Msg.msg("DEBUG","SQL-Fehler: %s" % e)
-    self.close()
+      except sqlite3.OperationalError as e:
+        Msg.msg("ERROR","Aufnahme %s nicht gesichert: %s" % (Dateiname,e))
+      finally:
+        self.close()
 
   # ------------------------------------------------------------------------
 

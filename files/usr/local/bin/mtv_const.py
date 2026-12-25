@@ -13,7 +13,8 @@
 
 import os
 
-VERSION=2      # Erhöhung nur bei inkompatiblen Änderungen
+VERSION=2      # Erhöhung nur bei inkompatiblen Änderungen, wie im Original
+WEB_VERSION=12 # Version des Webinterfaces, Erhöhung mit jedem Release
 
 BUFSIZE=8192
 
