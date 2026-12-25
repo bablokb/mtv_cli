@@ -26,7 +26,7 @@ $.extend(true,$.fn.dataTable.defaults,{
     "sLengthMenu":      "_MENU_ Einträge anzeigen",
     "sLoadingRecords":  "Wird geladen...",
     "sProcessing":      "Bitte warten...",
-    "sSearch":          "Suchen",
+    "sSearch":          "Textfilter",
     "sZeroRecords":     "Keine Einträge vorhanden.",
     "oPaginate": {
         "sFirst":       "Erste",
@@ -72,6 +72,7 @@ var Tabellen = (function() {
     var feld = $("<select>").append($("<option value=''>").text("Standard"));
     var start = tabelle.order();
     $.each(spalten,function(nr,spalte) {
+      if (spalte.orderable===false) { return; }
       feld.append($("<option>").val(nr+",asc").text(spalte.title+", aufsteigend"),
                   $("<option>").val(nr+",desc").text(spalte.title+", absteigend"));
     });

@@ -20,6 +20,7 @@ updateListe=function() {
     url: "/aktualisieren",
     success: function(data){
         showMsg(data.msg,3000);
+        Aktualisierung.frage();
     }
   });
    return false;
@@ -76,10 +77,35 @@ handleShutdown=function() {
     "Herunterfahren",function() { systemBefehl("/shutdown"); });
 };
 
+/**
+  Seite System füllen. Die Serverzeit läuft im Browser weiter, bis die Seite
+  neu geöffnet wird.
+*/
+
 showSystem=function() {
   $.getJSON("/sysinfo",function(d) {
     $("#sys_host").text(d.host);
     $("#sys_uptime").text(d.uptime);
     $("#sys_frei").text(d.frei);
+    $("#sys_version_web").text(d.version_web);
+    $("#sys_version_cli").text(d.version_cli);
+    starteUhr(d.zeit,d.zone);
   });
+};
+
+/**
+  Uhr mit der Zeit des Servers anzeigen. zeit ist dessen Ortszeit im
+  ISO-Format, sie kann von der Uhr dieses Geräts abweichen.
+*/
+
+starteUhr=function(zeit,zone) {
+  // Als UTC rechnen, damit die Zeitzone des Browsers keine Rolle spielt
+  var abstand = Date.parse(zeit+"Z")-Date.now();
+  var zeige   = function() {
+    $("#sys_zeit").text(new Date(Date.now()+abstand).toLocaleString("de-DE",
+      {timeZone: "UTC", dateStyle: "medium", timeStyle: "medium"})+" ("+zone+")");
+  };
+  clearInterval(starteUhr.takt);
+  starteUhr.takt = setInterval(zeige,1000);
+  zeige();
 };

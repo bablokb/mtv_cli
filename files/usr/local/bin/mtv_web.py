@@ -14,10 +14,9 @@
 
 # --- System-Imports   ------------------------------------------------------
 
-import os, json, shutil, socket, subprocess, threading
+import datetime, os, json, shutil, socket, sqlite3, subprocess, sys, threading
 from urllib.parse import quote
 from argparse import ArgumentParser
-from multiprocessing import Process
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIServer
 import configparser
@@ -28,11 +27,15 @@ from bottle import route
 # --- eigene Imports   ------------------------------------------------------
 
 import mtv_cli
-from mtv_const    import FILME_SQLITE, MTV_CLI_HOME
+from mtv_const    import FILME_SQLITE, MTV_CLI_HOME, VERSION, WEB_VERSION
 from mtv_filmdb   import FilmDB as FilmDB
 from mtv_msg      import Msg as Msg
-from mtv_download import download_filme
 from mtv_config   import CONFIG_DATEI, GRUPPEN, Konfiguration, UngueltigeWerte
+from mtv_fassungen import trenne_fassung
+from mtv_fortschritt import Fortschritt
+from mtv_listenstand import Listenstand
+from mtv_planer   import Downloadplaner
+from mtv_suche    import Filmsuche
 
 # --- Hilfsklasse für Optionen   --------------------------------------------
 
@@ -95,57 +98,6 @@ def get_ids():
   """Film-IDs aus dem Request-Parameter ids als Liste zurückgeben"""
   return (bottle.request.forms.get('ids') or "").split()
 
-# --- Steuerung der Downloads   ----------------------------------------------
-
-class DownloadSteuerung:
-  """Startet Downloads und merkt sich, welche Filme gerade geladen werden.
-
-  Ohne diese Buchführung würde ein zweiter Start denselben Film noch einmal
-  in dieselbe Datei laden.
-  """
-
-  # ------------------------------------------------------------------------
-
-  def __init__(self,options):
-    """Constructor"""
-    self.options   = options
-    self.vorgaenge = []            # Liste von (Prozess, Menge der Film-IDs)
-
-  # ------------------------------------------------------------------------
-
-  def _in_arbeit(self):
-    """IDs aller Filme aus noch laufenden Vorgängen zurückgeben"""
-    self.vorgaenge = [v for v in self.vorgaenge if v[0].is_alive()]
-    return set().union(*[ids for _,ids in self.vorgaenge])
-
-  # ------------------------------------------------------------------------
-
-  def starte(self,ids=None):
-    """Ausgewählte Filme laden, ohne ids alle noch nicht fertigen.
-
-    Gibt die Anzahl der gestarteten und der schon laufenden Filme zurück.
-    """
-    status = {row['_ID']: row['STATUS']
-              for row in self.options.filmDB.read_downloads() or []}
-    if ids is None:
-      wahl = {id for id in status if status[id] in ('V','F','A')}
-    else:
-      wahl = {id for id in ids if id in status}
-
-    # Filme eines Vorgangs mit Status F oder K sind schon abgearbeitet
-    laufend = {id for id in wahl & self._in_arbeit()
-               if status[id] not in ('F','K')}
-    neu     = wahl - laufend
-    if neu:
-      for id in neu:
-        if status[id] in ('F','K'):
-          self.options.filmDB.update_downloads(id,'V')
-      prozess = Process(target=download_filme,
-                        args=(self.options,"'V','S','A'",neu))
-      prozess.start()
-      self.vorgaenge.append((prozess,neu))
-    return len(neu),len(laufend)
-
 # --- Statische Routen   ----------------------------------------------------
 
 @route('/css/<filepath:path>')
@@ -160,6 +112,19 @@ def js_pages(filepath):
 @route('/images/<filepath:path>')
 def images(filepath):
     return bottle.static_file(filepath, root=get_webpath('images'))
+
+@route('/manifest.webmanifest')
+def manifest():
+  """Beschreibung für die Installation als Web-App"""
+  return bottle.static_file('manifest.webmanifest',root=WEB_ROOT,
+                            mimetype='application/manifest+json')
+
+@route('/sw.js')
+def service_worker():
+  """Service Worker der Web-App. Er gilt nur ab dem Verzeichnis seiner Adresse."""
+  response = bottle.static_file('sw.js',root=WEB_ROOT,mimetype='text/javascript')
+  response.set_header('Cache-Control','no-cache')
+  return response
 
 # --- Hauptseite   ----------------------------------------------------------
 
@@ -181,7 +146,7 @@ def status():
       result[row['key']] = row['Zeit'].strftime("%d.%m.%Y %H:%M")
 
   # Downloads je Status-Code, Bedeutung siehe FilmDB.read_downloads()
-  downloads = dict.fromkeys("VSAFK",0)
+  downloads = dict.fromkeys("VSAFKPX",0)
   for row in options.filmDB.read_downloads() or []:
     downloads[row['STATUS']] += 1
 
@@ -207,35 +172,48 @@ def freier_speicher():
 
 # --- Suche   ---------------------------------------------------------------
 
-@route('/suche',method='POST')
+# Die Suche benutzt ein eigenes FilmDB-Objekt. Deshalb darf sie parallel zu
+# anderen Anfragen laufen und hält die Fortschrittsanzeige nicht auf.
+
+@route('/suche',method='POST',skip=[nacheinander])
 def suche():
-  # Auslesen Request-Parameter
-  such_args = []
-  token = bottle.request.forms.getunicode("global")
-  if token:
-    such_args.append(token)
-  for arg in ['sender','thema','datum','titel','beschreibung']:
-    token = bottle.request.forms.getunicode(arg)
-    if token:
-      such_args.append(arg+':'+token)
-  Msg.msg("DEBUG","Suchbegriffe: " + str(such_args))
+  """Filme zu den Suchfeldern liefern"""
+  eingaben = bottle.request.forms.decode()
+  try:
+    gruppen,weitere = Filmsuche(FilmDB(options),eingaben).suche(
+      zusammenfassen="zusammenfassen" in eingaben)
+  except ValueError as e:
+    return json_fehler(400,"%s. Erlaubt sind zum Beispiel 24.12.2026, "
+      ">=24.12.2026 oder 20.12.2026-24.12.2026." % e,feld="datum")
+  except sqlite3.OperationalError as e:
+    Msg.msg("ERROR","Suche fehlgeschlagen: %s" % e)
+    return json_fehler(500,"Suche nicht möglich. Gibt es schon eine Filmliste?")
+  Msg.msg("DEBUG","Anzahl Treffer: %d" % len(gruppen))
+  return {"treffer": [beschreibe_gruppe(gruppe) for gruppe in gruppen],
+          "weitere": weitere}
 
-  # Film-DB abfragen
-  statement = options.filmDB.get_query(such_args)
-  rows = options.filmDB.execute_query(statement)
+def beschreibe_gruppe(gruppe):
+  """Fassungen eines Films für die Trefferliste aufbereiten"""
+  film   = gruppe[0][0]
+  result = {key: film[key] for key in
+            ['SENDER','THEMA','TITEL','DAUER','BESCHREIBUNG','_ID']}
+  result['DATUM'] = film['DATUM'].strftime("%d.%m.%y")
+  if len(gruppe) > 1:
+    result['TITEL']     = trenne_fassung(film['TITEL'])[0]
+    result['FASSUNGEN'] = [
+      dict({key: f[key] for key in ['DAUER','BESCHREIBUNG','_ID']},
+           NAME=fassung or "Standard") for f,fassung in gruppe]
+  return result
 
-  # Ergebnis aufbereiten
-  result = []
-  for row in rows:
-    item = {}
-    item['DATUM'] = row['DATUM'].strftime("%d.%m.%y")
-    for key in ['SENDER','THEMA','TITEL','DAUER','BESCHREIBUNG','_ID']:
-      item[key] = row[key]
-    result.append(item)
-
-  Msg.msg("DEBUG","Anzahl Treffer: %d" % len(result))
-  bottle.response.content_type = 'application/json'
-  return json.dumps(result)
+@route('/vorschlaege',method='POST',skip=[nacheinander])
+def vorschlaege():
+  """Vorschläge für das Suchfeld im Parameter feld"""
+  eingaben = bottle.request.forms.decode()
+  try:
+    return json_liste(Filmsuche(FilmDB(options),eingaben).vorschlaege(
+      eingaben.get("feld")))
+  except (ValueError,sqlite3.OperationalError):
+    return json_liste([])        # unvollständiges Datum oder keine Filmliste
 
 # --- Downloads   -----------------------------------------------------------
 
@@ -403,20 +381,30 @@ def vormerken():
 @route('/aktualisieren',method='GET')
 def aktualisieren():
   """Filmliste im Hintergrund aktualisieren"""
-  # Neues Objekt, damit das Höchstalter ab heute und mit der aktuellen
-  # Einstellung berechnet wird
-  options.filmDB = FilmDB(options)
-  p = Process(target=mtv_cli.do_update,args=(options,))
-  p.start()
-  bottle.response.content_type = 'application/json'
-  return '{"msg": "Aktualisierung angestoßen"}'
+  global aktualisierung
+  if aktualisierung and aktualisierung.poll() is None:
+    return {"msg": "Die Aktualisierung läuft schon"}
+  # Eigenes Programm statt fork, weil im Webdienst mehrere Threads laufen
+  aktualisierung = subprocess.Popen(
+    [sys.executable,mtv_cli.__file__,"-A","-d",options.dbfile])
+  return {"msg": "Aktualisierung angestoßen"}
+
+aktualisierung = None            # zuletzt gestarteter Prozess
+
+def lese_listenstand():
+  """Stand der letzten Aktualisierung, auch wenn sie ein Cronjob startet"""
+  if aktualisierung and aktualisierung.poll() == 3:
+    # mtv_cli.py endet so, wenn ein anderer Aufruf die Datenbank belegt
+    return {"laeuft": False, "phase": "fehler",
+            "fehler": "Die Datenbank ist durch einen anderen Vorgang belegt"}
+  return Listenstand(options).lese()
 
 # --- Download   ------------------------------------------------------------
 
 @route('/download',method='POST')
 def download():
   """Ausgewählte Filme laden, ohne Auswahl alle noch nicht fertigen"""
-  neu,laufend = steuerung.starte(get_ids() or None)
+  neu,laufend = planer.starte_filme(get_ids() or None)
   if neu:
     msg = "Download gestartet: %d %s" % (neu,"Film" if neu == 1 else "Filme")
   else:
@@ -426,19 +414,46 @@ def download():
   Msg.msg("INFO",msg)
   return {"msg": msg}
 
+# --- Laufende Downloads   ---------------------------------------------------
+
+@route('/laufende',method='GET')
+def laufende():
+  """Fortschritt der laufenden Downloads und Kennung des Datenstands"""
+  result = planer.uebersicht()
+  result["stand"] = options.filmDB.lese_stand()
+  result["filmliste"] = lese_listenstand()
+  result["speicher"] = {
+    "frei":   freier_speicher(),
+    "bedarf": planer.speicherbedarf(),
+    "grenze": options.config["SPEICHER_WARNUNG"] * 10**9
+    }
+  return result
+
+@route('/abbrechen',method='POST')
+def abbrechen():
+  """Ausgewählte Downloads abbrechen, ohne Auswahl alle"""
+  anzahl = planer.brich_ab(get_ids() or None)
+  msg = "%d %s abgebrochen" % (anzahl,"Download" if anzahl == 1 else "Downloads")
+  Msg.msg("INFO",msg)
+  return {"msg": msg}
+
 # --- Vorgemerkte Downloads löschen   ---------------------------------------
 
 @route('/loeschen',method='POST')
 def loeschen():
-  """Einträge der Vormerkliste löschen, die Filmdateien bleiben erhalten"""
+  """Einträge der Vormerkliste löschen.
+
+  Fertige Filme bleiben erhalten, unvollständige Dateien werden entfernt.
+  """
   ids = get_ids()
   Msg.msg("DEBUG","IDs: " + str(ids))
   if not ids:
     return json_fehler(400,"Keine Einträge angegeben")
 
-  # delete_downloads braucht Array von Tuplen
-  changes = options.filmDB.delete_downloads([(id,) for id in ids])
+  changes,laufend = Fortschritt(options.dbfile).entferne(ids)
   msg = "%d %s gelöscht" % (changes,"Eintrag" if changes == 1 else "Einträge")
+  if laufend:
+    msg += ", %d noch in Arbeit (bitte erst abbrechen)" % laufend
   Msg.msg("INFO",msg)
   return {"msg": msg}
 
@@ -447,7 +462,11 @@ def loeschen():
 @route('/sysinfo')
 def sysinfo():
   """Angaben zum Rechner für die Seite System"""
-  info = {"host": socket.gethostname(), "uptime": "unbekannt", "frei": "unbekannt"}
+  jetzt = datetime.datetime.now().astimezone()
+  info  = {"host": socket.gethostname(), "uptime": "unbekannt",
+           "frei": "unbekannt", "zone": jetzt.tzname(),
+           "version_web": WEB_VERSION, "version_cli": VERSION,
+           "zeit": jetzt.replace(tzinfo=None).isoformat(timespec="seconds")}
   try:
     with open('/proc/uptime') as f:
       minuten = int(float(f.read().split()[0])) // 60
@@ -514,6 +533,8 @@ def einstellungen_speichern():
     return {"msg": "Keine Änderungen"}
   Msg.msg("INFO","Einstellungen geändert: %s" % ", ".join(geaendert))
   config_anwenden()
+  if "QUALITAET" in geaendert:
+    planer.vergiss_groessen()
   msg = "Einstellungen gespeichert."
   if "PORT" in geaendert or "HOST" in geaendert:
     msg += " Port und Adresse gelten erst nach einem Neustart."
@@ -537,6 +558,9 @@ def get_parser():
   parser.add_argument('-l', '--level', metavar='Log-Level',
     dest='level', default=None,
     help='Meldungen ab angegebenen Level ausgeben')
+  parser.add_argument('--version', action='version',
+    version="Version: %s" % WEB_VERSION,
+    help='Ausgabe Versionsnummer')
   parser.add_argument('-h', '--hilfe', action='help',
     help='Diese Hilfe ausgeben')
   return parser
@@ -579,7 +603,11 @@ if __name__ == '__main__':
   options.config = config
   options.filmDB = FilmDB(options)
   konfiguration  = Konfiguration()
-  steuerung      = DownloadSteuerung(options)
+  fortschritt    = Fortschritt(options.dbfile)
+  fortschritt.vorbereiten()
+  fortschritt.raeume_auf()
+  planer         = Downloadplaner(options)
+  planer.start()
 
   # Server starten
   WEB_ROOT = get_webroot(__file__)

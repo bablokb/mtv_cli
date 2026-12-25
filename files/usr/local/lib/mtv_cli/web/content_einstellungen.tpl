@@ -39,8 +39,9 @@
         % else:
         <input id="cfg_{{feld.name}}" name="{{feld.name}}" autocomplete="off"
                aria-describedby="hilfe_{{feld.name}}"
+               type="{{feld.feldtyp}}"
                % if feld.bereich:
-               type="number" min="{{feld.bereich[0]}}" max="{{feld.bereich[1]}}"
+               min="{{feld.bereich[0]}}" max="{{feld.bereich[1]}}"
                % end
                {{'' if feld.aenderbar else 'readonly'}}>
         % end

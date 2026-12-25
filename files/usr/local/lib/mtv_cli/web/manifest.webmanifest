@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "MediathekView Web",
+  "short_name": "Mediathek",
+  "description": "Filme der Mediatheken suchen und herunterladen",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#191818",
+  "icons": [
+    {"src": "/images/app-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/images/app-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/images/app-maskable-512.png", "sizes": "512x512",
+     "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Suchen", "url": "/#suche"},
+    {"name": "Downloads", "url": "/#downloads"}
+  ]
+}

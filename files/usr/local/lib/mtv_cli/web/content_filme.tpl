@@ -18,6 +18,18 @@
     <button id="treffer_vormerken" class="pure-button pure-button-primary">Vormerken</button>
   </div>
 
+  <div id="treffer_filter" class="pure-form" role="group" aria-label="Treffer filtern">
+    <label>Sender <select data-spalte="SENDER"></select></label>
+    <label>Thema <select data-spalte="THEMA"></select></label>
+    <label>Dauer <select data-spalte="DAUER">
+      <option value="">Alle</option>
+      <option value="0-30">bis 30 Min.</option>
+      <option value="30-60">30 bis 60 Min.</option>
+      <option value="60-100">60 bis 100 Min.</option>
+      <option value="100-9999">über 100 Min.</option>
+    </select></label>
+  </div>
+
   <div class="tabelle"><table id="film_liste" class="display compact nowrap"
          width="100%" cellspacing="0"></table></div>
 </section>

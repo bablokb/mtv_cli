@@ -12,7 +12,6 @@
 
 var Dateien = (function() {
 
-  var MAX_NAMEN = 5;                 // so viele Namen nennt die Rückfrage
   var tabelle;
 
   /** Daten der ausgewählten Dateien */
@@ -41,12 +40,7 @@ var Dateien = (function() {
     if (dateien.length==1) {
       return "Datei „"+dateien[0].DATEI+"“ endgültig löschen?";
     }
-    var namen = dateien.slice(0,MAX_NAMEN).map(function(datei) {
-      return "• "+datei.DATEI;
-    });
-    if (dateien.length>MAX_NAMEN) {
-      namen.push("und "+(dateien.length-MAX_NAMEN)+" weitere");
-    }
+    var namen = dateien.map(function(datei) { return "• "+datei.DATEI; });
     return dateien.length+" Dateien endgültig löschen?\n\n"+namen.join("\n");
   }
 
@@ -85,10 +79,11 @@ var Dateien = (function() {
       order: [[0,"asc"]],
       columns: [
         {data: "DATEI",     title: "Dateiname", className: "dateiname"},
-        {data: "GROESSE",   title: "Größe",     className: "dt-right",
+        {data: "GROESSE",   title: "Größe",     className: "dt-center",
          render: Tabellen.zeigeGroesse},
-        {data: "SENDER",    title: "Sender"},
-        {data: "DATUMFILM", title: "Datum",     render: Tabellen.zeigeDatum},
+        {data: "SENDER",    title: "Sender",    className: "dt-center"},
+        {data: "DATUMFILM", title: "Datum",     className: "dt-center",
+         render: Tabellen.zeigeDatum},
         {data: "TITEL",     title: "Titel",     className: "haupt"}
       ]
     },aktualisiereKnoepfe);

@@ -73,6 +73,11 @@ def pruefe_ziel(wert):
   if not os.access(pfad,os.W_OK|os.X_OK):
     raise ValueError("Der Dienst darf in %s nicht schreiben." % pfad)
 
+def pruefe_uhrzeit(wert):
+  """Uhrzeit HH:MM prüfen. Löst bei Fehlern ValueError aus."""
+  if not re.fullmatch("([01][0-9]|2[0-3]):[0-5][0-9]",wert):
+    raise ValueError("Bitte eine Uhrzeit wie 23:00 angeben.")
+
 # --- Einstellung   ---------------------------------------------------------
 
 class Einstellung:
@@ -81,7 +86,8 @@ class Einstellung:
   # ------------------------------------------------------------------------
 
   def __init__(self,name,titel,hilfe,erlaeuterung=(),abschnitt="CONFIG",standard="",
-               auswahl=None,bereich=None,pruefung=None,aenderbar=True):
+               auswahl=None,bereich=None,pruefung=None,
+               feldtyp="text",aenderbar=True):
     """Constructor
 
     hilfe:        kurzer Hinweis, steht immer am Feld
@@ -89,6 +95,7 @@ class Einstellung:
     auswahl:      Liste der erlaubten Werte
     bereich:      (Minimum,Maximum) für ganze Zahlen
     pruefung:     Funktion, die bei einem ungültigen Wert ValueError auslöst
+    feldtyp:      Typ des Eingabefelds im Browser
     aenderbar:    False für Werte, die im Browser nur angezeigt werden
     """
     self.name         = name
@@ -100,6 +107,7 @@ class Einstellung:
     self.auswahl      = auswahl
     self.bereich      = bereich
     self.pruefung     = pruefung
+    self.feldtyp      = "number" if bereich else feldtyp
     self.aenderbar    = aenderbar
 
   # ------------------------------------------------------------------------
@@ -153,12 +161,12 @@ GRUPPEN = [
         "SD-Fassung."],
       auswahl=["LOW","SD","HD"]),
     Einstellung("NUM_DOWNLOADS","Parallele Downloads",
-      "So viele Filme lädt ein Downloadvorgang gleichzeitig.",
+      "So viele Filme lädt das Webinterface gleichzeitig.",
       erlaeuterung=[
         "Weitere Filme warten, bis einer fertig ist. Bei einer langsamen "
         "Internetverbindung ist ein kleiner Wert sinnvoll.",
-        "Die Grenze gilt je Start: Wer mehrmals nacheinander Downloads "
-        "startet, lädt entsprechend mehr Filme gleichzeitig."],
+        "Für Downloads über den Zeitplan des Systems (Cronjob) gilt die "
+        "Grenze getrennt."],
       bereich=(1,20)),
     Einstellung("MOVIE_CHECK","Filme nach dem Download prüfen",
       "Prüft jeden Film mit ffmpeg.",
@@ -168,6 +176,15 @@ GRUPPEN = [
         "Findet sie Fehler, gilt der Download als fehlgeschlagen. Die Datei "
         "bleibt trotzdem erhalten."],
       standard="false",auswahl=["true","false"]),
+    Einstellung("SPEICHER_WARNUNG","Speicherwarnung in GB",
+      "Warnt, wenn weniger Speicherplatz übrig bleibt.",
+      erlaeuterung=[
+        "Das Programm zieht vom freien Speicher ab, was die Filme der "
+        "Vormerkliste voraussichtlich brauchen. Bleibt weniger übrig als hier "
+        "angegeben, steht auf den Seiten Start und Downloads eine Warnung.",
+        "Bei 0 warnt es erst, wenn der Platz für die Vormerkliste nicht "
+        "reicht. Downloads startet es trotz Warnung."],
+      standard="5",bereich=(0,10000)),
     Einstellung("CMD_DOWNLOADS","Download-Kommando",
       "Nur in der Konfigurationsdatei änderbar.",
       erlaeuterung=[
@@ -182,6 +199,45 @@ GRUPPEN = [
         "Manche Filme bestehen aus einer Liste von Teilstücken (Endung m3u "
         "oder m3u8). Für sie gilt dieser Befehl."],
       aenderbar=False),
+  ]),
+  ("Downloadzeitfenster",
+   "Im Zeitfenster lädt das Webinterface die offenen Filme der Vormerkliste "
+   "von selbst. Von Hand gestartete Downloads laufen immer sofort und werden "
+   "am Ende des Fensters nicht angehalten.", [
+    Einstellung("ZEITFENSTER","Zeitfenster verwenden",
+      "Schaltet die automatischen Downloads ein oder aus.",
+      erlaeuterung=[
+        "Bei Ja ersetzt das Zeitfenster den Zeitplan des Systems: Der "
+        "Cronjob für Downloads lädt dann nichts mehr.",
+        "Zuerst kommen angehaltene Filme an die Reihe, dann vorgemerkte, "
+        "zuletzt fehlgeschlagene. Jeder Film wird je Fenster einmal versucht. "
+        "Abgebrochene Filme startet das Fenster nicht."],
+      standard="false",auswahl=["true","false"]),
+    Einstellung("ZEITFENSTER_BEGINN","Beginn",
+      "Ab dieser Uhrzeit starten Downloads.",
+      erlaeuterung=[
+        "Zu Beginn setzt das Programm zuerst die Filme fort, die im letzten "
+        "Fenster angehalten wurden. Erlaubt der Server das nicht, entfernt es "
+        "die unvollständige Datei und lädt den Film neu."],
+      standard="23:00",pruefung=pruefe_uhrzeit,feldtyp="time"),
+    Einstellung("ZEITFENSTER_ENDE","Ende",
+      "Nach dieser Uhrzeit startet kein Download mehr.",
+      erlaeuterung=[
+        "Liegt das Ende vor dem Beginn, reicht das Fenster über Mitternacht, "
+        "zum Beispiel von 23:00 bis 06:00.",
+        "Ein Film startet nur, wenn er voraussichtlich vor dem Ende fertig "
+        "wird. Dafür vergleicht das Programm seine Größe mit der bisherigen "
+        "Geschwindigkeit. Passt ein großer Film nicht mehr, kommt ein "
+        "kleinerer an die Reihe.",
+        "Filme, die länger als das ganze Fenster brauchen, verteilt das "
+        "Programm auf mehrere Fenster."],
+      standard="06:00",pruefung=pruefe_uhrzeit,feldtyp="time"),
+    Einstellung("ZEITFENSTER_UEBERSCHREITUNG","Überschreitung in Minuten",
+      "So lange dürfen laufende Downloads nach dem Ende weiterlaufen.",
+      erlaeuterung=[
+        "Danach hält das Programm sie an und setzt sie im nächsten Fenster "
+        "fort. Bei 0 hält es sie sofort am Ende an."],
+      standard="30",bereich=(0,720)),
   ]),
   ("Filmliste",
    "Diese Werte begrenzen, welche Filme die Suche kennt. Sie wirken bei der "
@@ -325,6 +381,10 @@ class Konfiguration:
         except ValueError as e:
           fehler[name] = str(e)
 
+    beginn,ende = [neu.get(name,alt[name])
+                   for name in ("ZEITFENSTER_BEGINN","ZEITFENSTER_ENDE")]
+    if beginn == ende and any(name.startswith("ZEITFENSTER_") for name in neu):
+      fehler["ZEITFENSTER_ENDE"] = "Beginn und Ende müssen verschieden sein."
     if not fehler and ("PORT" in neu or "HOST" in neu):
       fehler = self._pruefe_adresse(neu.get("HOST",alt["HOST"]),
                                     neu.get("PORT"))

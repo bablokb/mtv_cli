@@ -20,7 +20,18 @@ Status/Neuigkeiten
 
 N.B: die interne Version (Abfrage über `mtv_cli --version`) bleibt auf
 `2`, da diese nur bei programmier-relevanten, inkompatiblen
-Änderungen hochgesetzt wird.
+Änderungen hochgesetzt wird. Das Webinterface hat eine eigene Nummer
+(`mtv_web.py --version`), die mit jedem Release steigt. Beide stehen in
+`mtv_const.py` und im Webinterface auf der Seite System.
+
+### Version 12 / 25.12.26 ###
+
+  - Neues Webinterface, auch für Mobilgeräte und als Web-App installierbar
+  - Downloads mit Fortschritt, abbrechen und fortsetzen, Downloadzeitfenster
+  - Eine neue Filmliste ersetzt die alte erst, wenn sie vollständig ist
+  - Suchbegriffe dürfen Apostrophe und Doppelpunkte enthalten
+  - Neue Konfigurationsvariablen `ZEITFENSTER`, `ZEITFENSTER_BEGINN`,
+    `ZEITFENSTER_ENDE`, `ZEITFENSTER_UEBERSCHREITUNG` und `SPEICHER_WARNUNG`
 
 ### Version 11 / 30.10.26 ###
 
@@ -288,14 +299,17 @@ Der Abschnitt `[WEB]` steuert die Webserver:
 
 ### Seiten im Webinterface
 
-  - **Start**: Downloads je Status, Anzahl und Größe der Dateien, freier
-    Speicher und Stand der Filmliste
-  - **Suchen**: Suchfelder und darunter die Treffer zum Vormerken
+  - **Start**: Downloads je Status, Gesamtfortschritt, Anzahl und Größe der
+    Dateien, freier und benötigter Speicher, Stand der Filmliste. Eine Warnung
+    erscheint, wenn weniger als `SPEICHER_WARNUNG` GB übrig bleiben.
+  - **Suchen**: Suchfelder mit Vorschlägen und darunter die Treffer zum
+    Vormerken. Gesucht wird schon beim Tippen. Angezeigt werden die neuesten
+    1000 Treffer.
   - **Downloads**: Vormerkliste. Ohne Auswahl gelten die Knöpfe für alle
     Einträge.
   - **Dateien**: geladene Filme mit Größe. Herunterladen und Löschen gelten
     nur für ausgewählte Dateien.
-  - **System**: Angaben zum Rechner, Neustart, Herunterfahren, Einstellungen
+  - **System**: Angaben zum Rechner, Serverzeit, Neustart, Herunterfahren, Einstellungen
 
 Die Felder und Erläuterungen der Einstellungsseite stehen in `mtv_config.py`
 (`GRUPPEN`), die gemeinsame Tabellenlogik in `web/js/tabellen.js`.
@@ -316,8 +330,54 @@ Kommentare in der Datei bleiben erhalten, der vorherige Stand liegt danach in
   - `MSG_LEVEL: DEBUG` ändert nur die Meldungen. Den Debug-Modus des
     Webservers, der nur lokal erreichbar ist, startet `mtv_web.py -l DEBUG`.
 
-`NUM_DOWNLOADS` gilt je Downloadvorgang. Werden im Webinterface nacheinander
-mehrere Downloads gestartet, laufen entsprechend mehr Filme gleichzeitig.
+`NUM_DOWNLOADS` begrenzt alle Downloads des Webinterfaces zusammen. Für
+`mtv_cli.py -D` gilt die Grenze getrennt.
+
+
+### Als App installieren
+
+Auf iPhone und iPad genügt in Safari "Zum Home-Bildschirm". Chrome und Edge
+installieren das Webinterface nur über HTTPS. Der Webserver selbst spricht nur
+HTTP, davor gehört deshalb ein Dienst mit gültigem Zertifikat, zum Beispiel
+ein Reverse-Proxy oder `tailscale serve 8026`. Name und Symbole der App stehen
+in `manifest.webmanifest`. Der Service Worker `sw.js` speichert nichts. Chrome
+setzt ihn laut Dokumentation voraus, um die Installation von sich aus
+anzubieten. Er zeigt einen Hinweis, wenn der Server nicht erreichbar ist. Der
+Knopf „App installieren“ erscheint nur, wenn der Browser die Installation
+anbietet, und nicht, solange er die App für installiert hält. Welche Apps
+Chrome auf Android kennt, zeigt `chrome://webapks`. Über das Menü des Browsers
+geht es auch ohne den Knopf, in Chrome auf Android heißt der Eintrag
+„Installieren und Verknüpfung erstellen“, je nach Version auch „App
+installieren“.
+
+### Downloads im Webinterface
+
+Laufende Downloads stehen mit Fortschritt oberhalb der Vormerkliste, auch die
+von `mtv_cli.py` gestarteten. Jeder lässt sich abbrechen. Neben den bisherigen
+Status-Codes gibt es:
+
+  - `X` (abgebrochen): startet erst wieder auf Wunsch, die unvollständige Datei
+    wird dann fortgesetzt
+  - `P` (angehalten): startet im nächsten Zeitfenster automatisch weiter
+
+Mit `ZEITFENSTER: true` lädt der Webdienst zwischen `ZEITFENSTER_BEGINN` und
+`ZEITFENSTER_ENDE` die offenen Filme. Ein Film startet nur, wenn er
+voraussichtlich rechtzeitig fertig wird. Laufende Filme dürfen
+`ZEITFENSTER_UEBERSCHREITUNG` Minuten länger laufen, danach werden sie
+angehalten. Von Hand gestartete Downloads sind davon nicht betroffen.
+`mtv_cli.py -D` lädt bei aktivem Zeitfenster nichts.
+
+Eine neue Filmliste ersetzt die alte erst, wenn sie vollständig ist. Scheitert
+die Aktualisierung, bleibt die bisherige Liste erhalten.
+
+Fassungen eines Films (Audiodeskription, Originalfassung usw.) erkennt
+`mtv_fassungen.py` an Zusätzen im Titel. Fehlt ein Zusatz, genügt eine
+Ergänzung des Wortschatzes am Anfang der Datei.
+
+Aufbau: `mtv_planer.py` (Warteschlange und Zeitfenster), `mtv_download.py`
+(ein einzelner Download), `mtv_fortschritt.py` (Stand in der Datenbank),
+`mtv_suche.py` (Suche und Vorschläge), `mtv_listenstand.py` (Fortschritt beim
+Aktualisieren der Filmliste).
 
 
 Anwendungsfälle

@@ -16,8 +16,14 @@ body { margin: 0; color: #222; }
 .tabelle { overflow-x: auto; }
 .gefahr { background: #b3261e; color: #fff; }
 dialog { max-width: min(90vw, 26em); border: 1px solid #999; border-radius: .5em; }
-#dialog_text { overflow-wrap: anywhere; white-space: pre-line; }
-#msgarea { position: sticky; top: 3.5rem; z-index: 10; }
+#dialog_text { margin-top: 0; max-height: 60vh; overflow-y: auto; overflow-wrap: anywhere;
+  white-space: pre-line; }
+dialog .aktionen { margin: 1em 0 0; }
+/* Meldungen schweben über dem Inhalt, damit er nicht springt */
+#msgarea { position: fixed; top: 4rem; left: 1em; right: 1em; z-index: 30; display: flex;
+  justify-content: center; pointer-events: none; }
+#msgarea > div { max-width: 40em; margin: 0; overflow-wrap: anywhere;
+  box-shadow: 0 .2em .8em rgba(0,0,0,.35); }
 #menu a.unterpunkt { padding-left: 2.4em; }
 /* Statussymbole */
 .status { display: inline-block; width: 1.4em; height: 1.4em; border-radius: 50%;
@@ -29,7 +35,36 @@ dialog { max-width: min(90vw, 26em); border: 1px solid #999; border-radius: .5em
 .status-A { background: #b35c00; }
 .status-F { background: #b3261e; }
 .status-K { background: #2e7d32; }
-#status_legende { display: flex; flex-wrap: wrap; gap: .5em 1.2em; font-size: .9em; }
+.status-P { background: #5f6b7a; }
+.status-X { background: #5f6b7a; }
+/* Laufende Downloads */
+.kasten { margin: 1em 0 1.5em; padding: 0 1em 1em; border: 1px solid #ccc; border-radius: .4em; }
+#content_status .kasten { max-width: 48em; }
+.kasten h4 { margin: 1em 0 .5em; }
+.kasten progress { width: 100%; height: 1em; accent-color: #1f6fb5; }
+.gesamt_text { margin: .3em 0 1em; }
+#laufende_filme { margin: 0; padding: 0; list-style: none; }
+#laufende_filme li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .2em 1em;
+  align-items: center; padding: .7em 0; border-top: 1px solid #ddd; }
+#laufende_filme strong { overflow-wrap: anywhere; }
+#laufende_filme button { grid-column: 2; grid-row: 1 / span 3; min-height: 44px; }
+#laufende_filme .stand { font-size: .9em; }
+/* Statusfilter */
+#status_filter { display: flex; flex-wrap: wrap; gap: .5em; margin: 1em 0; }
+.filter { display: flex; align-items: center; gap: .4em; min-height: 2.4em; padding: 0 .8em;
+  border: 1px solid #ccc; border-radius: 1.2em; color: #222; text-decoration: none; }
+.filter[aria-current] { border-color: #1f6fb5; background: #e3f0fa; font-weight: bold; }
+/* Hinweise */
+.hinweis { max-width: 48em; margin: 1em 0; padding: .8em 1em; border-left: .3em solid #1f6fb5; background: #eef5fb; }
+.hinweis p { margin: .5em 0; }
+.hinweis .aktionen { margin: .8em 0 0; }
+/* App-Hinweis schwebt unten, die Seite bleibt bis zum Ende lesbar */
+#webapp_hinweis { position: fixed; bottom: 0; left: 1em; right: 1em; z-index: 15; margin: 0 auto 1em;
+  box-shadow: 0 .2em .8em rgba(0,0,0,.35); }
+#content_status:has(#webapp_hinweis:not([hidden])) { padding-bottom: 18em; }
+.warnung { border-color: #b35c00; background: #fdf3e7; }
+.fehlertext { margin: .2em 0; color: #b3261e; font-size: .9em; }
+.fehlertext:empty { display: none; }
 /* Startseite */
 .kacheln { display: grid; grid-template-columns: repeat(auto-fit,minmax(9em,1fr)); gap: .8em; max-width: 48em; }
 .kachel { padding: .8em 1em; border: 1px solid #ccc; border-radius: .4em; color: #222; text-decoration: none; }
@@ -38,10 +73,24 @@ dialog { max-width: min(90vw, 26em); border: 1px solid #999; border-radius: .5em
 /* Suchen */
 .suchfelder { display: grid; grid-template-columns: repeat(auto-fit,minmax(15em,1fr)); gap: .8em 1.2em; }
 .pure-form .suchfelder input { width: 100%; height: 2.6em; }
+#form_suche .pure-checkbox { display: flex; align-items: baseline; gap: .5em; margin: 1em 0; }
+#form_suche .pure-checkbox input { flex: none; width: auto; margin: 0; }
+#treffer_filter { display: flex; flex-wrap: wrap; gap: .8em 1.2em; margin: 1em 0; }
+#treffer_filter select { max-width: 16em; margin-left: .3em; }
+.fassung { width: 11em; min-height: 2em; }
+#film_liste.nowrap td { white-space: normal; }
+#film_liste.nowrap td.haupt { min-width: 10em; }
+#listenstand progress { width: 100%; max-width: 48em; accent-color: #1f6fb5; }
 #treffer { border-top: 1px solid #ddd; margin-top: 1.5em; scroll-margin-top: 3.5rem; }
 /* Tabellen: lange Namen umbrechen statt die Tabelle zu verbreitern */
 table.dataTable.nowrap td.haupt, table.dataTable.nowrap td.dateiname {
   white-space: normal; overflow-wrap: anywhere; min-width: 14em; }
+/* Überschriften stehen wie ihre Spalte: links, außer bei dt-center */
+table.dataTable thead th { text-align: left; }
+table.dataTable thead th.dt-center { text-align: center; }
+table.dataTable.compact thead th, table.dataTable.compact tbody td { padding: 4px 18px 4px 6px; }
+table.dataTable.compact thead th.dt-center, table.dataTable.compact tbody td.dt-center {
+  padding-left: 18px; }
 .sortierung { display: none; }
 /* Einstellungen */
 .einstellung { max-width: 44em; margin-bottom: 1.2em; }
@@ -74,6 +123,9 @@ table.dataTable.nowrap td.haupt, table.dataTable.nowrap td.dateiname {
   .tabelle table.dataTable tbody td.haupt { order: -1; flex: 1 1 calc(100% - 4em);
     font-size: 1rem; font-weight: bold; }
   .tabelle table.dataTable tbody td.symbol { order: -2; }
+  .tabelle table.dataTable tbody td.fassungen { display: flex; flex: 1 1 100%; align-items: center; gap: .5em; }
+  .tabelle table.dataTable.nowrap tbody td.fassungen:empty { display: none; }
+  .fassung { flex: 1; width: auto; min-height: 44px; font-size: 16px; }
   .tabelle table.dataTable tbody td.dateiname { flex: 1 1 100%; }
   .tabelle table.dataTable tbody td.haupt::before, .tabelle table.dataTable tbody td.symbol::before,
   .tabelle table.dataTable tbody td.dataTables_empty::before { content: none; }
@@ -83,7 +135,6 @@ table.dataTable.nowrap td.haupt, table.dataTable.nowrap td.dateiname {
   .aktionen.fest { position: sticky; top: 3.25rem; z-index: 5; flex-wrap: nowrap;
     margin: 0 -1em; padding: .6em 1em; background: #fff; }
   .aktionen.fest .pure-button { flex: 1; min-height: 44px; padding: .4em .5em; white-space: normal; }
-  #msgarea { position: fixed; top: auto; bottom: 1em; left: 1em; right: 1em; }
 }
 /* Smartphone */
 @media (max-width: 35.99em) {
@@ -98,4 +149,5 @@ table.dataTable.nowrap td.haupt, table.dataTable.nowrap td.dateiname {
   #menuLink { display: none; }
   #menu, #menu.offen { display: block; position: fixed; top: 3.25rem; bottom: 0; width: 12em; }
   #main { margin-left: 12em; padding: 1em 2em; }
+  #msgarea { left: 13em; }
 }
