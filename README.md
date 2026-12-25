@@ -18,9 +18,7 @@ in ein richtiges Datenbankformat.
 Status/Neuigkeiten
 ------------------
 
-N.B: die interne Version (Abfrage über `mtv_cli --version`) bleibt auf
-`2`, da diese nur bei programmier-relevanten, inkompatiblen
-Änderungen hochgesetzt wird. Das Webinterface hat eine eigene Nummer
+Das Webinterface hat eine eigene Nummer
 (`mtv_web.py --version`), die mit jedem Release steigt. Beide stehen in
 `mtv_const.py` und im Webinterface auf der Seite System.
 
